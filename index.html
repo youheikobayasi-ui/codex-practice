@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中2社会テスト対策アプリ</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 12px; line-height: 1.6; }
+    h1 { margin-bottom: 8px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+    button { padding: 8px 12px; margin-right: 8px; border-radius: 8px; border: 1px solid #bbb; cursor: pointer; }
+    .choices button { display:block; width:100%; text-align:left; margin: 8px 0; }
+    .muted { color:#666; font-size: 0.9rem; }
+    .ok { color: #0a7f2e; font-weight: 700; }
+    .ng { color: #b30000; font-weight: 700; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <h1>中学2年生 社会テスト対策</h1>
+  <p class="muted">歴史・地理・公民の基礎をクイズで学習できます。</p>
+
+  <div class="card">
+    <label>分野: 
+      <select id="subject">
+        <option value="all">全て</option>
+        <option value="history">歴史</option>
+        <option value="geography">地理</option>
+        <option value="civics">公民</option>
+      </select>
+    </label>
+    <button id="startBtn">10問スタート</button>
+    <button id="resetBtn">成績リセット</button>
+    <p id="stats" class="muted"></p>
+  </div>
+
+  <div id="quiz" class="card hidden">
+    <p id="progress"></p>
+    <h2 id="question"></h2>
+    <div id="choices" class="choices"></div>
+    <p id="result"></p>
+    <p id="explanation" class="muted"></p>
+    <button id="nextBtn" class="hidden">次の問題へ</button>
+  </div>
+
+  <script>
+    const questions = [
+      {subject:'history', q:'鎌倉幕府を開いた人物は？', c:['源頼朝','足利尊氏','徳川家康','織田信長'], a:0, e:'1192年（または1185年）ごろに源頼朝が鎌倉幕府を開きました。'},
+      {subject:'history', q:'江戸幕府の3代将軍は？', c:['徳川家光','徳川家康','徳川吉宗','徳川家斉'], a:0, e:'3代将軍は徳川家光です。'},
+      {subject:'history', q:'大化の改新が始まった年は？', c:['645年','710年','794年','1192年'], a:0, e:'中大兄皇子らが645年に始めました。'},
+      {subject:'geography', q:'日本で最も面積が大きい都道府県は？', c:['北海道','岩手県','福島県','長野県'], a:0, e:'北海道が最大面積です。'},
+      {subject:'geography', q:'関東地方に含まれない都道府県は？', c:['山梨県','千葉県','埼玉県','茨城県'], a:0, e:'山梨県は中部地方に分類されます。'},
+      {subject:'geography', q:'日本の気候で、冬に雪が多いのは主にどちら側？', c:['日本海側','太平洋側','瀬戸内側','南西諸島側'], a:0, e:'季節風の影響で日本海側は雪が多くなります。'},
+      {subject:'civics', q:'日本国憲法で保障される三大原則に含まれないものは？', c:['地方自治','国民主権','基本的人権の尊重','平和主義'], a:0, e:'三大原則は国民主権・基本的人権の尊重・平和主義です。'},
+      {subject:'civics', q:'国会は何と呼ばれる機関？', c:['国権の最高機関','司法の最高機関','行政の中心機関','地方の代表機関'], a:0, e:'国会は国権の最高機関で、唯一の立法機関です。'},
+      {subject:'civics', q:'内閣総理大臣を指名するのは？', c:['国会','内閣','最高裁判所','都道府県知事'], a:0, e:'国会が指名し、天皇が任命します。'},
+      {subject:'history', q:'室町幕府を開いた人物は？', c:['足利尊氏','源頼朝','豊臣秀吉','北条時政'], a:0, e:'足利尊氏が室町幕府を開きました。'},
+      {subject:'geography', q:'日本の工業地帯で、自動車工業が盛んなのは？', c:['中京工業地帯','京浜工業地帯','阪神工業地帯','瀬戸内工業地域'], a:0, e:'中京工業地帯（愛知県周辺）は自動車工業が盛んです。'},
+      {subject:'civics', q:'裁判所の役割として正しいものは？', c:['法律に基づいて争いを解決する','法律を作る','法律を執行する','税金を集める'], a:0, e:'裁判所は司法権を担当し、争いを解決します。'}
+    ];
+
+    let session = [];
+    let idx = 0;
+    let score = 0;
+    let answered = false;
+
+    const el = (id) => document.getElementById(id);
+    const statsEl = el('stats');
+
+    function shuffle(arr) {
+      return [...arr].sort(() => Math.random() - 0.5);
+    }
+
+    function loadStats() {
+      const s = JSON.parse(localStorage.getItem('socialStats') || '{"attempts":0,"correct":0}');
+      const rate = s.attempts ? Math.round((s.correct / s.attempts) * 100) : 0;
+      statsEl.textContent = `累計: ${s.correct} / ${s.attempts} 正解（正答率 ${rate}%）`;
+    }
+
+    function saveStats(correct) {
+      const s = JSON.parse(localStorage.getItem('socialStats') || '{"attempts":0,"correct":0}');
+      s.attempts += 1;
+      if (correct) s.correct += 1;
+      localStorage.setItem('socialStats', JSON.stringify(s));
+      loadStats();
+    }
+
+    function startQuiz() {
+      const subject = el('subject').value;
+      const pool = subject === 'all' ? questions : questions.filter(q => q.subject === subject);
+      session = shuffle(pool).slice(0, Math.min(10, pool.length));
+      idx = 0; score = 0;
+      el('quiz').classList.remove('hidden');
+      showQuestion();
+    }
+
+    function showQuestion() {
+      answered = false;
+      const item = session[idx];
+      el('progress').textContent = `第 ${idx + 1} 問 / ${session.length} 問`;
+      el('question').textContent = item.q;
+      el('result').textContent = '';
+      el('explanation').textContent = '';
+      el('nextBtn').classList.add('hidden');
+
+      const choices = el('choices');
+      choices.innerHTML = '';
+      item.c.forEach((text, i) => {
+        const btn = document.createElement('button');
+        btn.textContent = text;
+        btn.onclick = () => answer(i);
+        choices.appendChild(btn);
+      });
+    }
+
+    function answer(choiceIdx) {
+      if (answered) return;
+      answered = true;
+      const item = session[idx];
+      const ok = choiceIdx === item.a;
+      if (ok) score++;
+      saveStats(ok);
+      el('result').textContent = ok ? '正解！' : `不正解。正解は「${item.c[item.a]}」`;
+      el('result').className = ok ? 'ok' : 'ng';
+      el('explanation').textContent = item.e;
+      el('nextBtn').classList.remove('hidden');
+    }
+
+    function next() {
+      idx++;
+      if (idx >= session.length) {
+        el('question').textContent = `終了！あなたの点数は ${score} / ${session.length} 点`;
+        el('choices').innerHTML = '';
+        el('progress').textContent = 'おつかれさま！もう一度チャレンジしよう。';
+        el('result').textContent = '';
+        el('explanation').textContent = '分野を変えて苦手克服もおすすめです。';
+        el('nextBtn').classList.add('hidden');
+        return;
+      }
+      showQuestion();
+    }
+
+    el('startBtn').onclick = startQuiz;
+    el('nextBtn').onclick = next;
+    el('resetBtn').onclick = () => {
+      localStorage.removeItem('socialStats');
+      loadStats();
+    };
+
+    loadStats();
+  </script>
+</body>
+</html>
